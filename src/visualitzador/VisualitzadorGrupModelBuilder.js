@@ -72,34 +72,31 @@ export class VisualitzadorGrupModelBuilder {
     }
 
     /**
-     * Resol la nota efectiva d'un mòdul: la definitiva si existeix, si no la provisional.
-     * Un PQ a la nota final indica que la nota encara és provisional, de manera que
-     * en aquest cas es mostra la nota provisional (si n'hi ha) en lloc del PQ.
+     * Construeix la cel·la d'un mòdul amb la nota efectiva (vegeu obtéNotaEfectiva):
+     * la definitiva si existeix; la provisional si no n'hi ha o si la final és PQ.
      */
     construeixCel·la(subject) {
         if (!subject) {
             return { kind: VisualitzadorGrupModelBuilder.TIPUS_NO_MATRICULAT, value: null, display: '', cls: 'none' };
         }
 
-        const téFinal = !this.valueHelper.isNull(subject.final);
-        const téProvisional = !this.valueHelper.isNull(subject.provisional);
-        const ésPQ = téFinal && this.valueHelper.parseVal(subject.final) === 'PQ';
-        const téDefinitiva = téFinal && !(ésPQ && téProvisional);
-
-        if (!téDefinitiva && !téProvisional) {
+        const efectiva = this.valueHelper.obtéNotaEfectiva(subject);
+        if (!efectiva) {
             return { kind: VisualitzadorGrupModelBuilder.TIPUS_SENSE_NOTA, value: null, display: '·', cls: 'na' };
         }
 
-        const value = téDefinitiva ? subject.final : subject.provisional;
+        const { value } = efectiva;
         const cell = {
-            kind: téDefinitiva
-                ? VisualitzadorGrupModelBuilder.TIPUS_DEFINITIVA
-                : VisualitzadorGrupModelBuilder.TIPUS_PROVISIONAL,
+            kind: efectiva.provisional
+                ? VisualitzadorGrupModelBuilder.TIPUS_PROVISIONAL
+                : VisualitzadorGrupModelBuilder.TIPUS_DEFINITIVA,
             value,
             display: this.valueHelper.displayVal(value),
             cls: this.valueHelper.finalClass(value),
         };
-        if (téDefinitiva && téProvisional) cell.provisional = this.valueHelper.displayVal(subject.provisional);
+        if (!efectiva.provisional && !this.valueHelper.isNull(subject.provisional)) {
+            cell.provisional = this.valueHelper.displayVal(subject.provisional);
+        }
 
         return cell;
     }

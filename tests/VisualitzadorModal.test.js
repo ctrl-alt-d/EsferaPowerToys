@@ -187,7 +187,9 @@ describe('VisualitzadorModal', () => {
             const select = document.querySelector('#ptv-student-select');
 
             expect(select.value).toBe('-1');
-            expect(select.options[0].textContent).toBe('Resum del grup');
+            expect(select.options[0].textContent).toBe('Panell sessió d’avaluació');
+            expect(document.querySelector('.ptv-grup-title').textContent).toBe('Panell sessió d’avaluació');
+            expect(document.querySelector('[data-action="overview"]').hidden).toBe(true);
             expect(select.options).toHaveLength(3);
             expect(document.querySelector('.ptv-grup-table')).not.toBeNull();
             expect(document.querySelector('.ptv-grup-dashboard')).not.toBeNull();
@@ -224,6 +226,46 @@ describe('VisualitzadorModal', () => {
             expect(pdfExporter.exporta).not.toHaveBeenCalled();
         });
 
+        test('hauria d’oferir un botó per tornar al panell des de la fitxa d’un alumne', () => {
+            modal.open(students);
+            const overview = document.querySelector('[data-action="overview"]');
+
+            document.querySelector('[data-action="open-student"][data-index="1"]').click();
+            expect(overview.hidden).toBe(false);
+            expect(overview.textContent).toBe('← Panell');
+            expect(overview.getAttribute('aria-label')).toBe('Torna al panell de la sessió d’avaluació');
+
+            overview.click();
+            expect(document.querySelector('#ptv-student-select').value).toBe('-1');
+            expect(document.querySelector('.ptv-grup-table')).not.toBeNull();
+            expect(overview.hidden).toBe(true);
+            expect(document.activeElement).toBe(document.querySelector('#ptv-student-select'));
+        });
+
+        test('hauria d’excloure del cicle de focus els controls amagats', () => {
+            modal.open(students);
+            const studentButtons = document.querySelectorAll('.ptv-grup-student-btn');
+            const last = studentButtons[studentButtons.length - 1];
+
+            // El botó «← Panell» està amagat i «Anterior» desactivat: el primer control és el selector.
+            last.focus();
+            document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+
+            expect(document.activeElement).toBe(document.querySelector('#ptv-student-select'));
+        });
+
+        test('hauria de fixar la capçalera de la taula de notes i marcar els suspesos sense dependre del color', () => {
+            modal.open(students);
+
+            const styles = document.querySelector('#ptv-styles').textContent;
+
+            expect(styles).toContain('.ptv-grup-table thead th { position:sticky; top:0; z-index:2; }');
+            expect(styles).toContain('.ptv-grup-scroll { overflow-y:auto; max-block-size:calc(100dvh - 130px);');
+            expect(styles).toContain('.ptv-grup-pill.fail::after {');
+            expect(styles).toContain('.ptv-grup-dist-bar.fail { background:repeating-linear-gradient(');
+            expect(styles).toContain('.ptv-total-pill.prov { background:transparent; border-style:dashed;');
+        });
+
         test('hauria d’injectar els estils de la vista de grup amb les provisionals diferenciades', () => {
             modal.open(students);
 
@@ -239,6 +281,12 @@ describe('VisualitzadorModal', () => {
             expect(document.querySelector('.ptv-empty-msg')).not.toBeNull();
             expect(document.querySelector('.ptv-grup-table')).toBeNull();
         });
+    });
+
+    test('no hauria de mostrar el botó de tornada al panell si no hi ha vista de grup', () => {
+        modal.open(students);
+
+        expect(document.querySelector('[data-action="overview"]')).toBeNull();
     });
 
     test('hauria de delegar la descàrrega PDF de l’alumne actual', async () => {

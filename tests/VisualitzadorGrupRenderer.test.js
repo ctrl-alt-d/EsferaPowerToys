@@ -61,6 +61,8 @@ describe('VisualitzadorGrupRenderer', () => {
         expect(pills[3].title).toBe('M02: no matriculat');
         expect(node.querySelector('.ptv-grup-legend').textContent).toContain('Nota definitiva');
         expect(node.querySelector('.ptv-grup-legend').textContent).toContain('Nota provisional');
+        expect(node.querySelector('.ptv-grup-legend').textContent).toContain('Suspès (cantonada marcada)');
+        expect(node.querySelector('.ptv-grup-title').textContent).toBe('Panell sessió d’avaluació');
     });
 
     test('hauria d’exposar l’índex de l’alumne per obrir-ne el detall', () => {
@@ -77,7 +79,7 @@ describe('VisualitzadorGrupRenderer', () => {
             'ptv-grup-title', 'ptv-grup-dashboard', 'ptv-grup-notes', 'ptv-grup-popover',
         ]);
         expect(Array.from(node.querySelector('.ptv-grup-notes').children).map(child => child.className)).toEqual([
-            'ptv-section-title', 'ptv-grup-hint', 'ptv-grup-scroll', 'ptv-grup-legend',
+            'ptv-section-title', 'ptv-grup-toolbar', 'ptv-grup-scroll', 'ptv-grup-legend',
         ]);
         expect(node.querySelector('#ptv-grup-notes-title').textContent).toBe('Notes');
         expect(Array.from(dashboard.children).map(child => child.className)).toEqual([
@@ -125,6 +127,8 @@ describe('VisualitzadorGrupRenderer', () => {
         expect(bars[6].classList.contains('pass')).toBe(true);
         expect(bars[4].classList.contains('fail')).toBe(true);
         expect(bars[6].parentElement.title).toBe('Nota 6: 1 alumne');
+        expect(bars[5].parentElement.classList.contains('llindar')).toBe(true);
+        expect(charts[0].querySelectorAll('.llindar')).toHaveLength(1);
         expect(charts[0].getAttribute('aria-label')).toBe('Alumnes per nota — 6: 1, 8: 1');
     });
 
@@ -264,5 +268,35 @@ describe('VisualitzadorGrupRenderer', () => {
         botó('M02').click();
         expect(noms()).toEqual(['Anna', 'Carla', 'David', 'Bernat']);
         expect(botó('M01').textContent).toBe('M01Mòdul 1');
+    });
+
+    test('hauria de filtrar els alumnes amb mòduls suspesos o pendents i mantenir el filtre en ordenar', () => {
+        node = new VisualitzadorGrupRenderer().renderGrup([
+            { id: '1', nom: 'Anna', subjects: [{ code: 'M01', name: 'Mòdul 1', final: 7, ras: [] }] },
+            { id: '2', nom: 'Bernat', subjects: [{ code: 'M01', name: 'Mòdul 1', final: 3, ras: [] }] },
+            { id: '3', nom: 'Carla', subjects: [{ code: 'M01', name: 'Mòdul 1', final: 'PDT', ras: [] }] },
+            { id: '4', nom: 'David', subjects: [{ code: 'M01', name: 'Mòdul 1', final: 'PQ', provisional: 9, ras: [] }] },
+        ]);
+        const visibles = () => Array.from(node.querySelectorAll('.ptv-grup-table tbody tr'))
+            .filter(tr => !tr.hidden)
+            .map(tr => tr.querySelector('.ptv-grup-student-btn').textContent);
+        const checkbox = node.querySelector('.ptv-grup-filter input[type="checkbox"]');
+        const recompte = node.querySelector('.ptv-grup-filter-count');
+
+        expect(node.querySelector('.ptv-grup-filter label').textContent).toBe(' Només alumnes amb mòduls suspesos o pendents');
+        expect(visibles()).toEqual(['Anna', 'Bernat', 'Carla', 'David']);
+        expect(recompte.textContent).toBe('4 de 4 alumnes');
+
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new window.Event('change'));
+        expect(visibles()).toEqual(['Bernat', 'Carla']);
+        expect(recompte.textContent).toBe('2 de 4 alumnes');
+
+        node.querySelector('.ptv-grup-table .ptv-grup-sort-btn[data-sort="nom"]').click();
+        expect(visibles()).toEqual(['Carla', 'Bernat']);
+
+        checkbox.checked = false;
+        checkbox.dispatchEvent(new window.Event('change'));
+        expect(visibles()).toEqual(['David', 'Carla', 'Bernat', 'Anna']);
     });
 });

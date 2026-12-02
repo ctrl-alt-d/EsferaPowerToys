@@ -131,6 +131,24 @@ export class VisualitzadorModelBuilder {
         return this.notaValueHelper.obtéValorContingut(nota);
     }
 
+    /**
+     * Resol la nota efectiva d'un mòdul: la definitiva si existeix, si no la provisional.
+     * Un PQ a la nota final indica que la nota encara és provisional, de manera que
+     * en aquest cas preval la nota provisional (si n'hi ha) sobre el PQ.
+     * @param {Object} subject Mòdul amb `final` i, opcionalment, `provisional`
+     * @returns {{value: *, provisional: boolean}|null} null si no hi ha cap nota
+     */
+    obtéNotaEfectiva(subject) {
+        const téFinal = !this.isNull(subject?.final);
+        const téProvisional = !this.isNull(subject?.provisional);
+        if (!téFinal && !téProvisional) return null;
+
+        const ésPQ = téFinal && this.parseVal(subject.final) === 'PQ';
+        const ésProvisional = téProvisional && (!téFinal || ésPQ);
+
+        return { value: ésProvisional ? subject.provisional : subject.final, provisional: ésProvisional };
+    }
+
     parseVal(v) {
         const interpretada = this.notaValueHelper.interpretaNota(v);
         if (interpretada.tipus === 'empty' || interpretada.tipus === 'unknown') return null;

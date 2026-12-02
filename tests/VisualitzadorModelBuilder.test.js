@@ -166,4 +166,13 @@ describe('VisualitzadorModelBuilder', () => {
         expect(aggregationHelper.obtéNotesAgregades).toHaveBeenCalledWith(expect.any(Object), 2);
         expect(model.students[0].subjects[0].final).toBe(7);
     });
+
+    test('hauria de resoldre la nota efectiva prioritzant la provisional quan la final és PQ o buida', () => {
+        expect(builder.obtéNotaEfectiva({ final: 8, provisional: 5 })).toEqual({ value: 8, provisional: false });
+        expect(builder.obtéNotaEfectiva({ final: 'PQ', provisional: 5 })).toEqual({ value: 5, provisional: true });
+        expect(builder.obtéNotaEfectiva({ final: 'PQ' })).toEqual({ value: 'PQ', provisional: false });
+        expect(builder.obtéNotaEfectiva({ final: '', provisional: 0 })).toEqual({ value: 0, provisional: true });
+        expect(builder.obtéNotaEfectiva({ final: '', provisional: '' })).toBeNull();
+        expect(builder.obtéNotaEfectiva(undefined)).toBeNull();
+    });
 });

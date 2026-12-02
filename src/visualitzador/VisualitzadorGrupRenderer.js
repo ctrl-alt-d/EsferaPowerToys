@@ -20,7 +20,7 @@ export class VisualitzadorGrupRenderer {
 
         const title = document.createElement('h1');
         title.className = 'ptv-grup-title';
-        title.textContent = 'Resum del grup';
+        title.textContent = 'Panell sessió d’avaluació';
         container.appendChild(title);
 
         // Primer les estadístiques generals i després el detall de notes per alumne.
@@ -48,12 +48,47 @@ export class VisualitzadorGrupRenderer {
         hint.className = 'ptv-grup-hint';
         hint.textContent = 'Clica un alumne per veure’n el detall, o una capçalera per ordenar.';
 
+        const table = this.creaTaula(model);
+        const toolbar = document.createElement('div');
+        toolbar.className = 'ptv-grup-toolbar';
+        toolbar.append(hint, this.creaFiltreAlumnes(table));
+
         const scroll = document.createElement('div');
         scroll.className = 'ptv-grup-scroll';
-        scroll.appendChild(this.creaTaula(model));
+        scroll.appendChild(table);
 
-        section.append(title, hint, scroll, this.creaLlegenda());
+        section.append(title, toolbar, scroll, this.creaLlegenda());
         return section;
+    }
+
+    /**
+     * Crea el filtre que deixa visibles només els alumnes amb algun mòdul suspès o pendent.
+     */
+    creaFiltreAlumnes(table) {
+        const filtre = document.createElement('div');
+        filtre.className = 'ptv-grup-filter';
+        const label = document.createElement('label');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.dataset.filter = 'atenció';
+        label.append(checkbox, ' Només alumnes amb mòduls suspesos o pendents');
+        const recompte = document.createElement('span');
+        recompte.className = 'ptv-grup-filter-count';
+        recompte.setAttribute('aria-live', 'polite');
+
+        const aplica = () => {
+            const files = Array.from(table.querySelectorAll('tbody tr'));
+            files.forEach(tr => {
+                tr.hidden = checkbox.checked && tr.dataset.atenció !== 'true';
+            });
+            const visibles = files.filter(tr => !tr.hidden).length;
+            recompte.textContent = `${visibles} de ${files.length} alumnes`;
+        };
+        checkbox.addEventListener('change', aplica);
+        aplica();
+
+        filtre.append(label, recompte);
+        return filtre;
     }
 
     /**
@@ -115,6 +150,7 @@ export class VisualitzadorGrupRenderer {
         [
             ['ptv-grup-pill pass', '7', 'Nota definitiva'],
             ['ptv-grup-pill pass prov', '7', 'Nota provisional'],
+            ['ptv-grup-pill fail', '3', 'Suspès (cantonada marcada)'],
             ['ptv-grup-pill na', '·', 'Sense nota'],
         ].forEach(([className, mostra, text]) => {
             const item = document.createElement('span');
@@ -232,6 +268,7 @@ export class VisualitzadorGrupRenderer {
 
     creaFilaAlumne(row, modules) {
         const tr = document.createElement('tr');
+        tr.dataset.atenció = String(row.failed + row.pending > 0);
 
         const nameCell = document.createElement('th');
         nameCell.scope = 'row';
@@ -511,7 +548,7 @@ export class VisualitzadorGrupRenderer {
 
         stats.distribution.forEach((alumnes, nota) => {
             const col = document.createElement('span');
-            col.className = 'ptv-grup-dist-col';
+            col.className = `ptv-grup-dist-col${nota === 5 ? ' llindar' : ''}`;
             col.title = `Nota ${nota}: ${alumnes} ${alumnes === 1 ? 'alumne' : 'alumnes'}`;
             const bar = document.createElement('span');
             bar.className = `ptv-grup-dist-bar ${nota >= 5 ? 'pass' : 'fail'}`;

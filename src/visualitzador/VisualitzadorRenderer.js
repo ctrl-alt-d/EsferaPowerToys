@@ -142,9 +142,13 @@ export class VisualitzadorRenderer {
 
         const total = document.createElement('td');
         total.className = 'ptv-td-total';
+        // Mateix criteri que el panell del grup: si la final és PQ (o no n'hi ha), es mostra la provisional.
+        const efectiva = this.valueHelper.obtéNotaEfectiva(subject);
+        const valorTotal = efectiva ? efectiva.value : subject.final;
         const totalPill = document.createElement('div');
-        totalPill.className = `ptv-total-pill ${this.valueHelper.finalClass(subject.final)}`;
-        totalPill.textContent = this.valueHelper.displayVal(subject.final);
+        totalPill.className = `ptv-total-pill ${this.valueHelper.finalClass(valorTotal)}${efectiva?.provisional ? ' prov' : ''}`;
+        totalPill.textContent = this.valueHelper.displayVal(valorTotal);
+        if (efectiva?.provisional) totalPill.title = 'Nota provisional';
         total.appendChild(totalPill);
         tr.appendChild(total);
 
@@ -199,7 +203,8 @@ export class VisualitzadorRenderer {
         const stats = { totalRA: 0, approvedRA: 0, failedRA: 0, pdtRA: 0, matApproved: 0, matFailed: 0, matPdt: 0, matRecover: [] };
 
         (student.subjects || []).forEach(subject => {
-            const finalClass = this.valueHelper.finalClass(subject.final);
+            const efectiva = this.valueHelper.obtéNotaEfectiva(subject);
+            const finalClass = this.valueHelper.finalClass(efectiva ? efectiva.value : subject.final);
             if (finalClass === 'pass') stats.matApproved++;
             else if (finalClass === 'fail') {
                 stats.matFailed++;

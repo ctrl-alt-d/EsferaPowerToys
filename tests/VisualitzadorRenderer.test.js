@@ -86,4 +86,33 @@ describe('VisualitzadorRenderer', () => {
         expect(node.querySelector('.ptv-recover-card')).toBeNull();
         expect(Array.from(node.querySelectorAll('.ptv-total-pill, .ptv-ra-pill')).map(pill => pill.textContent)).not.toContain('NA');
     });
+
+    test('hauria de mostrar la nota provisional al total quan la final és PQ o no n’hi ha', () => {
+        const renderer = new VisualitzadorRenderer();
+        const node = renderer.renderStudent({
+            id: '4',
+            nom: 'Alumne PQ',
+            subjects: [
+                { code: 'M01', name: 'Mòdul PQ aprovat', final: 'PQ', provisional: 7, ras: [] },
+                { code: 'M02', name: 'Mòdul PQ suspès', final: 'PQ', provisional: 3, ras: [] },
+                { code: 'M03', name: 'Mòdul PQ sense provisional', final: 'PQ', ras: [] },
+                { code: 'M04', name: 'Mòdul només provisional', final: '', provisional: 6, ras: [{ key: '01RA', raw: 6 }] },
+                { code: 'M05', name: 'Mòdul definitiu', final: 8, provisional: 5, ras: [] },
+            ],
+        });
+        const totals = Array.from(node.querySelectorAll('.ptv-total-pill'));
+
+        expect(totals.map(pill => pill.textContent)).toEqual(['7', '3', 'PQ', '6', '8']);
+        expect(totals.map(pill => pill.classList.contains('prov'))).toEqual([true, true, false, true, false]);
+        expect(totals[0].classList.contains('pass')).toBe(true);
+        expect(totals[1].classList.contains('fail')).toBe(true);
+        expect(totals[2].classList.contains('warn')).toBe(true);
+        expect(totals[0].title).toBe('Nota provisional');
+        expect(renderer.calculaResum({ subjects: [
+            { code: 'M01', name: 'A', final: 'PQ', provisional: 7, ras: [] },
+            { code: 'M02', name: 'B', final: 'PQ', provisional: 3, ras: [] },
+            { code: 'M03', name: 'C', final: 'PQ', ras: [] },
+        ] })).toMatchObject({ matApproved: 1, matFailed: 1, matPdt: 1, matRecover: ['B'] });
+        expect(node.querySelector('.ptv-recover-chip').textContent).toBe('Mòdul PQ suspès');
+    });
 });
