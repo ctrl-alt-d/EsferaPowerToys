@@ -149,7 +149,7 @@ export class ExcelUIBuilder {
      */
     obtéTextBotóVisualitzador(evaluation) {
         return evaluation === NotesAggregationHelper.MODE_AGREGAT
-            ? 'Visualització agregats'
-            : 'Visualització avaluació ' + evaluation;
+            ? "Panell sessió d'avaluació"
+            : "Panell sessió d'avaluació " + evaluation;
     }
 }

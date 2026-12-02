@@ -23,16 +23,86 @@ export class VisualitzadorGrupRenderer {
         title.textContent = 'Resum del grup';
         container.appendChild(title);
 
-        container.appendChild(this.creaLlegenda());
+        // Primer les estadístiques generals i després el detall de notes per alumne.
+        const popover = this.creaPopover();
+        container.appendChild(this.creaDashboard(model, popover));
+        container.appendChild(this.creaSeccióNotes(model));
+        container.appendChild(popover);
+
+        return container;
+    }
+
+    /**
+     * Secció amb la taula de notes alumnes × mòduls i la llegenda a sota.
+     */
+    creaSeccióNotes(model) {
+        const section = document.createElement('section');
+        section.className = 'ptv-grup-notes';
+        section.setAttribute('aria-labelledby', 'ptv-grup-notes-title');
+
+        const title = document.createElement('h2');
+        title.className = 'ptv-section-title';
+        title.id = 'ptv-grup-notes-title';
+        title.textContent = 'Notes';
+        const hint = document.createElement('p');
+        hint.className = 'ptv-grup-hint';
+        hint.textContent = 'Clica un alumne per veure’n el detall, o una capçalera per ordenar.';
 
         const scroll = document.createElement('div');
         scroll.className = 'ptv-grup-scroll';
         scroll.appendChild(this.creaTaula(model));
-        container.appendChild(scroll);
 
-        container.appendChild(this.creaDashboard(model));
+        section.append(title, hint, scroll, this.creaLlegenda());
+        return section;
+    }
 
-        return container;
+    /**
+     * Crea el popup compartit que llista els alumnes d'un indicador de la taula de mòduls.
+     */
+    creaPopover() {
+        const popover = document.createElement('div');
+        popover.className = 'ptv-grup-popover';
+        popover.setAttribute('role', 'tooltip');
+        popover.id = 'ptv-grup-popover';
+        return popover;
+    }
+
+    /**
+     * Omple el popup amb els alumnes indicats i el col·loca sota (o sobre) l'element que l'obre.
+     */
+    mostraPopover(popover, anchor, títol, alumnes) {
+        popover.textContent = '';
+        const heading = document.createElement('div');
+        heading.className = 'ptv-grup-popover-title';
+        heading.textContent = títol;
+        const list = document.createElement('ul');
+        list.className = `ptv-grup-popover-list${alumnes.length > 15 ? ' wide' : ''}`;
+        alumnes.forEach(alumne => {
+            const item = document.createElement('li');
+            const nom = document.createElement('span');
+            nom.textContent = alumne.nom;
+            const nota = document.createElement('span');
+            nota.className = 'ptv-grup-popover-nota';
+            nota.textContent = alumne.nota;
+            item.append(nom, nota);
+            list.appendChild(item);
+        });
+        popover.append(heading, list);
+        popover.classList.add('open');
+
+        const MARGE = 8;
+        const rect = anchor.getBoundingClientRect();
+        const left = Math.min(rect.left, window.innerWidth - popover.offsetWidth - MARGE);
+        const sota = rect.bottom + 4;
+        const top = sota + popover.offsetHeight > window.innerHeight - MARGE
+            ? rect.top - popover.offsetHeight - 4
+            : sota;
+        popover.style.left = `${Math.max(MARGE, left)}px`;
+        popover.style.top = `${Math.max(MARGE, top)}px`;
+    }
+
+    amagaPopover(popover) {
+        popover.classList.remove('open');
     }
 
     /**
@@ -57,11 +127,6 @@ export class VisualitzadorGrupRenderer {
             legend.appendChild(item);
         });
 
-        const hint = document.createElement('span');
-        hint.className = 'ptv-grup-legend-hint';
-        hint.textContent = 'Clica un alumne per veure’n el detall.';
-        legend.appendChild(hint);
-
         return legend;
     }
 
@@ -74,33 +139,88 @@ export class VisualitzadorGrupRenderer {
 
         const thead = document.createElement('thead');
         const headRow = document.createElement('tr');
-        const studentHeader = this.creaCapçalera('Alumne');
-        studentHeader.classList.add('ptv-grup-th-student');
-        headRow.appendChild(studentHeader);
+        // «Aprovats» ordena de millor a pitjor: menys mòduls suspesos primer i, en cas d'empat, més aprovats.
+        const ordenables = [
+            { text: 'Alumne', key: 'nom', valor: row => row.index },
+            { text: 'Aprovats', key: 'approved', valor: row => row.failed * 1000 - row.approved, descripció: 'menys mòduls suspesos' },
+            { text: 'Suspesos', key: 'failed', ascendentInicial: false, descripció: 'mòduls suspesos' },
+        ].map(columna => this.creaCapçaleraOrdenable(columna));
+        ordenables[0].th.classList.add('ptv-grup-th-student');
+        headRow.appendChild(ordenables[0].th);
 
-        model.modules.forEach(module => {
-            const th = document.createElement('th');
-            th.scope = 'col';
-            th.title = `${module.code} — ${module.name}`;
+        // Cada mòdul es pot ordenar per nota; les cel·les sense nota numèrica queden al final.
+        model.modules.forEach((module, columna) => {
             const code = document.createElement('span');
             code.className = 'ptv-grup-mod-code';
             code.textContent = module.code;
             const name = document.createElement('span');
             name.className = 'ptv-grup-mod-name';
             name.textContent = module.name;
-            th.append(code, name);
-            headRow.appendChild(th);
+            const ordenable = this.creaCapçaleraOrdenable({
+                contingut: [code, name],
+                key: `mòdul:${module.code}`,
+                valor: row => this.grupModelBuilder.obtéNotaNumèrica(row.cells[columna]),
+                ascendentInicial: false,
+                descripció: `nota de ${module.code} — ${module.name}`,
+            });
+            headRow.appendChild(ordenable.th);
+            ordenables.push(ordenable);
         });
 
-        headRow.append(this.creaCapçalera('Aprovats'), this.creaCapçalera('Suspesos'));
+        headRow.append(ordenables[1].th, ordenables[2].th);
         thead.appendChild(headRow);
         table.appendChild(thead);
 
         const tbody = document.createElement('tbody');
-        model.rows.forEach(row => tbody.appendChild(this.creaFilaAlumne(row, model.modules)));
+        const files = model.rows.map(row => ({ stats: row, tr: this.creaFilaAlumne(row, model.modules) }));
         table.appendChild(tbody);
+        this.activaOrdenació(tbody, files, ordenables, (a, b) => a.index - b.index);
 
         return table;
+    }
+
+    /**
+     * Crea una capçalera amb un botó d'ordenació.
+     * @param {{text?: string, contingut?: Array<Node>, key: string, valor?: function, ascendentInicial?: boolean, descripció?: string}} columna
+     * @returns {Object} La columna amb les referències al th i al botó
+     */
+    creaCapçaleraOrdenable(columna) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ptv-grup-sort-btn';
+        button.dataset.sort = columna.key;
+        button.title = `Ordena per ${columna.descripció ?? columna.text.toLowerCase()}`;
+        button.append(...(columna.contingut ?? [columna.text]));
+        const arrow = document.createElement('span');
+        arrow.className = 'ptv-grup-sort-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
+        button.appendChild(arrow);
+        th.appendChild(button);
+        return { ...columna, th, button, arrow };
+    }
+
+    /**
+     * Connecta els botons d'ordenació d'una taula i aplica l'ordre inicial (primera columna, ascendent).
+     * Clicar la columna activa n'inverteix el sentit.
+     * @param {HTMLElement} tbody
+     * @param {Array<{stats: Object, tr: HTMLElement}>} files
+     * @param {Array<Object>} ordenables Columnes creades amb creaCapçaleraOrdenable
+     * @param {function} desempat Comparador de dues files amb el mateix valor
+     */
+    activaOrdenació(tbody, files, ordenables, desempat) {
+        const estat = { key: ordenables[0].key, ascendent: true };
+
+        ordenables.forEach(columna => {
+            columna.button.addEventListener('click', () => {
+                estat.ascendent = estat.key === columna.key ? !estat.ascendent : columna.ascendentInicial !== false;
+                estat.key = columna.key;
+                this.aplicaOrdenació(tbody, files, estat, ordenables, desempat);
+            });
+        });
+
+        this.aplicaOrdenació(tbody, files, estat, ordenables, desempat);
     }
 
     creaCapçalera(text) {
@@ -178,7 +298,7 @@ export class VisualitzadorGrupRenderer {
     /**
      * Crea el dashboard resum del grup (només notes de mòdul, sense RA).
      */
-    creaDashboard(model) {
+    creaDashboard(model, popover) {
         const { totals } = model;
         const dashboard = document.createElement('section');
         dashboard.className = 'ptv-grup-dashboard';
@@ -206,7 +326,7 @@ export class VisualitzadorGrupRenderer {
 
         const panels = document.createElement('div');
         panels.className = 'ptv-grup-panels';
-        panels.append(this.creaPanellMòduls(model.moduleStats), this.creaPanellDistribució(totals));
+        panels.append(this.creaPanellMòduls(model.moduleStats, popover), this.creaPanellDistribució(totals));
         dashboard.appendChild(panels);
 
         return dashboard;
@@ -232,9 +352,10 @@ export class VisualitzadorGrupRenderer {
     }
 
     /**
-     * Taula de resultats per mòdul amb barra de percentatge d'aprovats.
+     * Taula de resultats per mòdul amb barra de percentatge d'aprovats i distribució de notes.
+     * Es pot ordenar per mòdul, percentatge d'aprovats, mitjana i mediana.
      */
-    creaPanellMòduls(moduleStats) {
+    creaPanellMòduls(moduleStats, popover) {
         const panel = document.createElement('div');
         panel.className = 'ptv-grup-panel';
         const title = document.createElement('h3');
@@ -248,39 +369,166 @@ export class VisualitzadorGrupRenderer {
         table.className = 'ptv-grup-stats-table';
         const thead = document.createElement('thead');
         const headRow = document.createElement('tr');
-        ['Mòdul', 'Notes', 'Provisionals', 'Aprovats', 'Suspesos', 'Pendents', '% aprovats', 'Mitjana']
-            .forEach(text => headRow.appendChild(this.creaCapçalera(text)));
-        thead.appendChild(headRow);
-        table.appendChild(thead);
-
         const tbody = document.createElement('tbody');
-        moduleStats.forEach(stats => {
-            const tr = document.createElement('tr');
-            const name = document.createElement('th');
-            name.scope = 'row';
-            name.className = 'ptv-grup-stats-name';
-            const code = document.createElement('span');
-            code.className = 'ptv-grup-mod-code';
-            code.textContent = stats.code;
-            name.append(code, stats.name);
-            tr.appendChild(name);
+        const maxAlumnes = Math.max(0, ...moduleStats.flatMap(stats => stats.distribution));
+        const files = moduleStats.map(stats => ({ stats, tr: this.creaFilaMòdul(stats, maxAlumnes, popover) }));
+        const ordenables = [];
 
-            tr.append(
-                this.creaCel·laRecompte(stats.graded, 'zero'),
-                this.creaCel·laRecompte(stats.provisional, 'zero'),
-                this.creaCel·laRecompte(stats.approved, 'ok'),
-                this.creaCel·laRecompte(stats.failed, stats.failed > 0 ? 'ko' : 'zero'),
-                this.creaCel·laRecompte(stats.pending, stats.pending > 0 ? 'pdt' : 'zero'),
-                this.creaCel·laPercentatge(stats.passRate),
-                this.creaCel·laRecompte(this.formataMitjana(stats.average), 'zero'),
-            );
-            tbody.appendChild(tr);
+        [
+            { text: 'Mòdul', key: 'code' },
+            { text: 'Notes' },
+            { text: 'Provisionals' },
+            { text: 'Aprovats' },
+            { text: 'Suspesos' },
+            { text: 'Pendents' },
+            { text: '% aprovats', key: 'passRate', ascendentInicial: false },
+            { text: 'Mitjana', key: 'average', ascendentInicial: false },
+            { text: 'Mediana', key: 'median', ascendentInicial: false },
+            { text: 'Distribució de notes' },
+        ].forEach(columna => {
+            if (!columna.key) {
+                headRow.appendChild(this.creaCapçalera(columna.text));
+                return;
+            }
+
+            const ordenable = this.creaCapçaleraOrdenable(columna);
+            headRow.appendChild(ordenable.th);
+            ordenables.push(ordenable);
         });
-        table.appendChild(tbody);
+
+        thead.appendChild(headRow);
+        table.append(thead, tbody);
+        this.activaOrdenació(tbody, files, ordenables, (a, b) => String(a.code).localeCompare(String(b.code)));
         scroll.appendChild(table);
         panel.appendChild(scroll);
 
         return panel;
+    }
+
+    creaFilaMòdul(stats, maxAlumnes, popover) {
+        const tr = document.createElement('tr');
+        const name = document.createElement('th');
+        name.scope = 'row';
+        name.className = 'ptv-grup-stats-name';
+        const code = document.createElement('span');
+        code.className = 'ptv-grup-mod-code';
+        code.textContent = stats.code;
+        name.append(code, stats.name);
+        tr.appendChild(name);
+
+        tr.append(
+            this.creaCel·laRecompte(stats.graded, 'zero'),
+            this.creaCel·laRecompte(stats.provisional, 'zero'),
+            this.creaCel·laAlumnes(stats, 'approved', 'Aprovats', 'ok', popover),
+            this.creaCel·laAlumnes(stats, 'failed', 'Suspesos', 'ko', popover),
+            this.creaCel·laAlumnes(stats, 'pending', 'Pendents', 'pdt', popover),
+            this.creaCel·laPercentatge(stats.passRate),
+            this.creaCel·laRecompte(this.formataMitjana(stats.average), 'zero'),
+            this.creaCel·laRecompte(this.formataMitjana(stats.median), 'zero'),
+            this.creaCel·laDistribució(stats, maxAlumnes),
+        );
+
+        return tr;
+    }
+
+    /**
+     * Cel·la de recompte que, si té alumnes, obre un popup amb la seva llista
+     * en passar-hi el ratolí, enfocar-la o clicar-la.
+     */
+    creaCel·laAlumnes(stats, clau, etiqueta, cls, popover) {
+        const alumnes = stats.alumnes[clau];
+        if (alumnes.length === 0) return this.creaCel·laRecompte(0, 'zero');
+
+        const td = this.creaCel·laRecompte('', cls);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ptv-grup-count-btn';
+        button.dataset.popover = clau;
+        button.setAttribute('aria-describedby', popover.id);
+        button.textContent = String(alumnes.length);
+        const mostra = () => this.mostraPopover(popover, button, `${stats.code} · ${etiqueta} (${alumnes.length})`, alumnes);
+        const amaga = () => this.amagaPopover(popover);
+        button.addEventListener('mouseenter', mostra);
+        button.addEventListener('focus', mostra);
+        button.addEventListener('click', mostra);
+        button.addEventListener('mouseleave', amaga);
+        button.addEventListener('blur', amaga);
+        td.appendChild(button);
+
+        return td;
+    }
+
+    /**
+     * Reordena les files d'una taula i actualitza l'indicador de les capçaleres.
+     * Les files sense valor queden sempre al final.
+     */
+    aplicaOrdenació(tbody, files, estat, ordenables, desempat) {
+        const sentit = estat.ascendent ? 1 : -1;
+        const columna = ordenables.find(ordenable => ordenable.key === estat.key);
+        const valor = columna.valor ?? (stats => stats[columna.key]);
+        const ordenades = [...files].sort((a, b) => {
+            const valorA = valor(a.stats);
+            const valorB = valor(b.stats);
+            if (valorA === null || valorB === null) {
+                if (valorA === valorB) return desempat(a.stats, b.stats);
+                return valorA === null ? 1 : -1;
+            }
+            const diferència = typeof valorA === 'number'
+                ? valorA - valorB
+                : String(valorA).localeCompare(String(valorB));
+            return diferència * sentit || desempat(a.stats, b.stats);
+        });
+
+        ordenades.forEach(fila => tbody.appendChild(fila.tr));
+        ordenables.forEach(({ key, th, arrow }) => {
+            const activa = key === estat.key;
+            arrow.textContent = activa ? ` ${estat.ascendent ? '▲' : '▼'}` : '';
+            if (activa) th.setAttribute('aria-sort', estat.ascendent ? 'ascending' : 'descending');
+            else th.removeAttribute('aria-sort');
+        });
+    }
+
+    /**
+     * Gràfic de barres de la distribució de notes d'un mòdul (x: nota, y: alumnes).
+     * @param {Object} stats Indicadors del mòdul
+     * @param {number} maxAlumnes Màxim d'alumnes amb una mateixa nota entre tots els mòduls (escala comuna)
+     */
+    creaCel·laDistribució(stats, maxAlumnes) {
+        const ALÇADA_MÀXIMA = 40;
+        const td = document.createElement('td');
+        td.className = 'ptv-grup-td-dist';
+
+        const chart = document.createElement('span');
+        chart.className = 'ptv-grup-dist';
+        chart.setAttribute('role', 'img');
+        const resum = stats.distribution
+            .map((alumnes, nota) => (alumnes > 0 ? `${nota}: ${alumnes}` : ''))
+            .filter(Boolean)
+            .join(', ');
+        chart.setAttribute('aria-label', resum
+            ? `Alumnes per nota — ${resum}`
+            : 'Sense notes numèriques');
+
+        stats.distribution.forEach((alumnes, nota) => {
+            const col = document.createElement('span');
+            col.className = 'ptv-grup-dist-col';
+            col.title = `Nota ${nota}: ${alumnes} ${alumnes === 1 ? 'alumne' : 'alumnes'}`;
+            const bar = document.createElement('span');
+            bar.className = `ptv-grup-dist-bar ${nota >= 5 ? 'pass' : 'fail'}`;
+            bar.dataset.count = String(alumnes);
+            bar.style.height = alumnes > 0
+                ? `${Math.max(3, Math.round((alumnes / maxAlumnes) * ALÇADA_MÀXIMA))}px`
+                : '0px';
+            const label = document.createElement('span');
+            label.className = 'ptv-grup-dist-x';
+            label.textContent = String(nota);
+            col.append(bar, label);
+            chart.appendChild(col);
+        });
+
+        td.appendChild(chart);
+
+        return td;
     }
 
     creaCel·laPercentatge(passRate) {
@@ -311,18 +559,21 @@ export class VisualitzadorGrupRenderer {
         title.className = 'ptv-grup-panel-title';
         title.textContent = 'Alumnes segons mòduls suspesos';
         panel.appendChild(title);
+        const trams = document.createElement('div');
+        trams.className = 'ptv-grup-trams';
+        panel.appendChild(trams);
 
         totals.distribution.forEach((tram, index) => {
-            const row = document.createElement('div');
-            row.className = 'ptv-stat-row';
-            const label = document.createElement('span');
-            label.className = 'ptv-s-label';
-            label.textContent = tram.label;
-            const value = document.createElement('span');
+            const box = document.createElement('div');
+            box.className = 'ptv-grup-tram';
+            const value = document.createElement('div');
             value.className = `ptv-s-num ${index === 0 ? 'ok' : 'ko'}`;
             value.textContent = String(tram.count);
-            row.append(label, value);
-            panel.appendChild(row);
+            const label = document.createElement('div');
+            label.className = 'ptv-grup-card-label';
+            label.textContent = tram.label;
+            box.append(value, label);
+            trams.appendChild(box);
         });
 
         return panel;

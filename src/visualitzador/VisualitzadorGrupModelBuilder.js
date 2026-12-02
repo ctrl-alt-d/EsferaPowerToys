@@ -24,7 +24,7 @@ export class VisualitzadorGrupModelBuilder {
         const modules = this.obtéMòduls(llista);
         const rows = llista.map((student, index) => this.construeixFila(student, index, modules));
         const moduleStats = modules.map((module, columna) =>
-            this.calculaResumMòdul(module, rows.map(row => row.cells[columna])));
+            this.calculaResumMòdul(module, columna, rows));
 
         return { modules, rows, moduleStats, totals: this.calculaTotals(rows, modules) };
     }
@@ -122,7 +122,8 @@ export class VisualitzadorGrupModelBuilder {
     /**
      * Calcula els indicadors d'un mòdul a partir de la seva columna.
      */
-    calculaResumMòdul(module, cells) {
+    calculaResumMòdul(module, columna, rows) {
+        const cells = rows.map(row => row.cells[columna]);
         const resultats = this.comptaResultats(cells);
         const graded = resultats.approved + resultats.failed + resultats.pending;
 
@@ -134,7 +135,44 @@ export class VisualitzadorGrupModelBuilder {
             provisional: cells.filter(cell => cell.kind === VisualitzadorGrupModelBuilder.TIPUS_PROVISIONAL).length,
             passRate: this.calculaPercentatge(resultats.approved, graded),
             average: this.calculaMitjana(cells),
+            median: this.calculaMediana(cells),
+            distribution: this.calculaDistribució(cells),
+            alumnes: this.agrupaAlumnesPerResultat(columna, rows),
         };
+    }
+
+    /**
+     * Llista els alumnes d'un mòdul separats en aprovats, suspesos i pendents, amb la nota mostrada.
+     * @returns {{approved: Array<Object>, failed: Array<Object>, pending: Array<Object>}}
+     */
+    agrupaAlumnesPerResultat(columna, rows) {
+        const grups = { approved: [], failed: [], pending: [] };
+        const clauPerClasse = { pass: 'approved', fail: 'failed', warn: 'pending' };
+
+        rows.forEach(row => {
+            const cell = row.cells[columna];
+            const clau = clauPerClasse[cell.cls];
+            if (clau) grups[clau].push({ nom: row.nom, nota: cell.display });
+        });
+
+        return grups;
+    }
+
+    /**
+     * Compta quants alumnes tenen cada nota numèrica (arrodonida) de 0 a 10.
+     * Els codis no numèrics (PDT, NA, CV…) no hi compten.
+     * @returns {Array<number>} Onze posicions: l'índex és la nota
+     */
+    calculaDistribució(cells) {
+        const distribució = new Array(11).fill(0);
+
+        cells.forEach(cell => {
+            const valor = this.valueHelper.parseVal(cell.value);
+            if (typeof valor !== 'number') return;
+            distribució[Math.min(10, Math.max(0, Math.round(valor)))]++;
+        });
+
+        return distribució;
     }
 
     /**
@@ -175,11 +213,35 @@ export class VisualitzadorGrupModelBuilder {
      * Mitjana de les notes numèriques, o null si no n'hi ha cap.
      */
     calculaMitjana(cells) {
-        const valors = cells
-            .map(cell => this.valueHelper.parseVal(cell.value))
-            .filter(valor => typeof valor === 'number');
+        const valors = this.obtéNotesNumèriques(cells);
         if (valors.length === 0) return null;
 
         return valors.reduce((suma, valor) => suma + valor, 0) / valors.length;
+    }
+
+    /**
+     * Mediana de les notes numèriques, o null si no n'hi ha cap.
+     */
+    calculaMediana(cells) {
+        const valors = this.obtéNotesNumèriques(cells).sort((a, b) => a - b);
+        if (valors.length === 0) return null;
+
+        const mig = Math.floor(valors.length / 2);
+        return valors.length % 2 === 1 ? valors[mig] : (valors[mig - 1] + valors[mig]) / 2;
+    }
+
+    obtéNotesNumèriques(cells) {
+        return cells
+            .map(cell => this.obtéNotaNumèrica(cell))
+            .filter(valor => valor !== null);
+    }
+
+    /**
+     * Nota numèrica d'una cel·la, o null si no té nota o és un codi (PDT, NA, CV…).
+     * @returns {number|null}
+     */
+    obtéNotaNumèrica(cell) {
+        const valor = this.valueHelper.parseVal(cell?.value);
+        return typeof valor === 'number' ? valor : null;
     }
 }

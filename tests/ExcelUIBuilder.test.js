@@ -30,7 +30,7 @@ describe('ExcelUIBuilder', () => {
         panel.querySelector('#btn-visualitzar-dades').click();
         panel.querySelector('#btn-descargar-xlsx').click();
 
-        expect(panel.querySelector('#btn-visualitzar-dades').textContent).toBe('Visualització avaluació 2');
+        expect(panel.querySelector('#btn-visualitzar-dades').textContent).toBe("Panell sessió d'avaluació 2");
         expect(panel.querySelector('#powertoys-evaluation-select').classList.contains('powertoy-excel-evaluation-select')).toBe(true);
         expect(panel.querySelector('#btn-descargar-xlsx').classList.contains('powertoy-excel-download-button')).toBe(true);
         expect(panel.querySelector('#btn-visualitzar-dades').classList.contains('powertoy-excel-visualize-button')).toBe(true);
@@ -94,7 +94,7 @@ describe('ExcelUIBuilder', () => {
 
         expect(panel.querySelector('#powertoys-evaluation-select').value).toBe('agregat');
         expect(panel.querySelector('#btn-descargar-xlsx').textContent).toBe('Descarregar Excel totes les avaluacions (agregat)');
-        expect(panel.querySelector('#btn-visualitzar-dades').textContent).toBe('Visualització agregats');
+        expect(panel.querySelector('#btn-visualitzar-dades').textContent).toBe("Panell sessió d'avaluació");
     });
 
     test('hauria de canviar el text dels botons per a totes i restaurar-lo per avaluació numèrica', async () => {
@@ -109,16 +109,16 @@ describe('ExcelUIBuilder', () => {
         const visualizeButton = panel.querySelector('#btn-visualitzar-dades');
 
         expect(downloadButton.textContent).toBe('Descarregar Excel totes les avaluacions (agregat)');
-        expect(visualizeButton.textContent).toBe('Visualització agregats');
+        expect(visualizeButton.textContent).toBe("Panell sessió d'avaluació");
 
         select.value = '2';
         select.dispatchEvent(new window.Event('change'));
         expect(downloadButton.textContent).toBe('Descarregar Excel avaluació 2');
-        expect(visualizeButton.textContent).toBe('Visualització avaluació 2');
+        expect(visualizeButton.textContent).toBe("Panell sessió d'avaluació 2");
 
         select.value = 'agregat';
         select.dispatchEvent(new window.Event('change'));
         expect(downloadButton.textContent).toBe('Descarregar Excel totes les avaluacions (agregat)');
-        expect(visualizeButton.textContent).toBe('Visualització agregats');
+        expect(visualizeButton.textContent).toBe("Panell sessió d'avaluació");
     });
 });

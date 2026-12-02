@@ -90,11 +90,42 @@ describe('VisualitzadorGrupModelBuilder', () => {
 
         expect(model.rows[0]).toMatchObject({ approved: 1, failed: 1, pending: 0 });
         expect(model.rows[1]).toMatchObject({ approved: 1, failed: 0, pending: 1 });
-        expect(model.moduleStats).toEqual([
-            { code: 'M01', name: 'Mòdul 1', graded: 2, approved: 2, failed: 0, pending: 0, provisional: 1, passRate: 100, average: 7 },
-            { code: 'M02', name: 'Mòdul 2', graded: 2, approved: 0, failed: 1, pending: 1, provisional: 0, passRate: 0, average: 4 },
-            { code: 'M03', name: 'Mòdul 3', graded: 0, approved: 0, failed: 0, pending: 0, provisional: 0, passRate: null, average: null },
+        expect(model.moduleStats).toMatchObject([
+            { code: 'M01', name: 'Mòdul 1', graded: 2, approved: 2, failed: 0, pending: 0, provisional: 1, passRate: 100, average: 7, distribution: [0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0] },
+            { code: 'M02', name: 'Mòdul 2', graded: 2, approved: 0, failed: 1, pending: 1, provisional: 0, passRate: 0, average: 4, distribution: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] },
+            { code: 'M03', name: 'Mòdul 3', graded: 0, approved: 0, failed: 0, pending: 0, provisional: 0, passRate: null, average: null, distribution: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
         ]);
+    });
+
+    test('hauria d’arrodonir i acotar les notes de la distribució i ignorar els codis', () => {
+        const model = builder.construeixModelGrup([
+            { id: '1', nom: 'A', subjects: [{ code: 'M01', name: 'M', final: '', provisional: 6.5, ras: [] }] },
+            { id: '2', nom: 'B', subjects: [{ code: 'M01', name: 'M', final: 7, ras: [] }] },
+            { id: '3', nom: 'C', subjects: [{ code: 'M01', name: 'M', final: 'NA', ras: [] }] },
+            { id: '4', nom: 'D', subjects: [{ code: 'M01', name: 'M', final: 'PDT', ras: [] }] },
+            { id: '5', nom: 'E', subjects: [{ code: 'M01', name: 'M', final: 10, ras: [] }] },
+        ]);
+
+        expect(model.moduleStats[0].distribution).toEqual([0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 1]);
+    });
+
+    test('hauria de calcular la mediana i llistar els alumnes de cada resultat per mòdul', () => {
+        const model = builder.construeixModelGrup([
+            { id: '1', nom: 'A', subjects: [{ code: 'M01', name: 'M', final: 9, ras: [] }, { code: 'M02', name: 'N', final: 2, ras: [] }] },
+            { id: '2', nom: 'B', subjects: [{ code: 'M01', name: 'M', final: 'PQ', provisional: 4, ras: [] }, { code: 'M02', name: 'N', final: 6, ras: [] }] },
+            { id: '3', nom: 'C', subjects: [{ code: 'M01', name: 'M', final: 5, ras: [] }, { code: 'M02', name: 'N', final: 'PDT', ras: [] }] },
+            { id: '4', nom: 'D', subjects: [{ code: 'M01', name: 'M', final: 'PDT', ras: [] }] },
+        ]);
+
+        expect(model.moduleStats[0].median).toBe(5);
+        expect(model.moduleStats[0].average).toBe(6);
+        expect(model.moduleStats[1].median).toBe(4);
+        expect(model.moduleStats[0].alumnes).toEqual({
+            approved: [{ nom: 'A', nota: '9' }, { nom: 'C', nota: '5' }],
+            failed: [{ nom: 'B', nota: '4' }],
+            pending: [{ nom: 'D', nota: 'PDT' }],
+        });
+        expect(model.moduleStats[1].alumnes.pending).toEqual([{ nom: 'C', nota: 'PDT' }]);
     });
 
     test('hauria de calcular els totals del grup i la distribució per mòduls suspesos', () => {
