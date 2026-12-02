@@ -2,6 +2,7 @@ import { JSDOM } from 'jsdom';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 import { VisualitzadorModal } from '../src/visualitzador/VisualitzadorModal.js';
 import { VisualitzadorRenderer } from '../src/visualitzador/VisualitzadorRenderer.js';
+import { VisualitzadorGrupRenderer } from '../src/visualitzador/VisualitzadorGrupRenderer.js';
 
 describe('VisualitzadorModal', () => {
     let modal;
@@ -169,6 +170,76 @@ describe('VisualitzadorModal', () => {
     //     expect(disclaimer.textContent).toContain('estada en empresa');
     //     expect(disclaimer.textContent).toContain('RA opcionals');
     // });
+
+    describe('amb vista de grup', () => {
+        beforeEach(() => {
+            modal = new VisualitzadorModal(
+                { error: jest.fn(), log: jest.fn() },
+                new VisualitzadorRenderer(),
+                pdfExporter,
+                new VisualitzadorGrupRenderer(),
+            );
+        });
+
+        test('hauria d’obrir-se amb el resum del grup com a pantalla inicial', () => {
+            modal.open(students);
+
+            const select = document.querySelector('#ptv-student-select');
+
+            expect(select.value).toBe('-1');
+            expect(select.options[0].textContent).toBe('Resum del grup');
+            expect(select.options).toHaveLength(3);
+            expect(document.querySelector('.ptv-grup-table')).not.toBeNull();
+            expect(document.querySelector('.ptv-grup-dashboard')).not.toBeNull();
+            expect(document.querySelector('#powertoys-visualitzador-pdf-target')).toBeNull();
+            expect(document.querySelector('[data-action="previous"]').disabled).toBe(true);
+            expect(document.querySelector('[data-action="next"]').disabled).toBe(false);
+        });
+
+        test('hauria de navegar entre el resum del grup i els alumnes', () => {
+            modal.open(students);
+
+            document.querySelector('[data-action="next"]').click();
+            expect(document.querySelector('#ptv-student-select').value).toBe('0');
+            expect(document.querySelector('.ptv-student-name').textContent).toBe('Alumne 1');
+            expect(document.querySelector('.ptv-grup-table')).toBeNull();
+
+            document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+            expect(document.querySelector('#ptv-student-select').value).toBe('-1');
+            expect(document.querySelector('.ptv-grup-table')).not.toBeNull();
+
+            document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+            expect(document.querySelector('#ptv-student-select').value).toBe('-1');
+        });
+
+        test('hauria d’obrir el detall d’un alumne en clicar-lo a la taula del grup', () => {
+            modal.open(students);
+
+            document.querySelector('[data-action="open-student"][data-index="1"]').click();
+
+            const select = document.querySelector('#ptv-student-select');
+            expect(select.value).toBe('1');
+            expect(document.activeElement).toBe(select);
+            expect(document.querySelector('.ptv-student-name').textContent).toBe('Alumne 2');
+            expect(pdfExporter.exporta).not.toHaveBeenCalled();
+        });
+
+        test('hauria d’injectar els estils de la vista de grup amb les provisionals diferenciades', () => {
+            modal.open(students);
+
+            const styles = document.querySelector('#ptv-styles').textContent;
+
+            expect(styles).toContain('.ptv-grup-pill.prov { background:transparent; border-style:dashed;');
+            expect(styles).toContain('.ptv-grup-scroll, .ptv-grup-panel-scroll { min-width:0; overflow-x:auto; }');
+        });
+
+        test('hauria de mostrar el missatge buit si no hi ha alumnes', () => {
+            modal.open([]);
+
+            expect(document.querySelector('.ptv-empty-msg')).not.toBeNull();
+            expect(document.querySelector('.ptv-grup-table')).toBeNull();
+        });
+    });
 
     test('hauria de delegar la descàrrega PDF de l’alumne actual', async () => {
         modal.open(students);
