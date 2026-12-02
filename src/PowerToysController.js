@@ -17,6 +17,8 @@ import { ContainerStyleManager } from './ContainerStyleManager.js';
 import { VisualitzadorManager } from './visualitzador/VisualitzadorManager.js';
 import { VisualitzadorModelBuilder } from './visualitzador/VisualitzadorModelBuilder.js';
 import { VisualitzadorRenderer } from './visualitzador/VisualitzadorRenderer.js';
+import { VisualitzadorGrupModelBuilder } from './visualitzador/VisualitzadorGrupModelBuilder.js';
+import { VisualitzadorGrupRenderer } from './visualitzador/VisualitzadorGrupRenderer.js';
 import { VisualitzadorPdfExporter } from './visualitzador/VisualitzadorPdfExporter.js';
 import { VisualitzadorModal } from './visualitzador/VisualitzadorModal.js';
 import { PopulationDataProvider } from './dataProviders/PopulationDataProvider.js';
@@ -83,6 +85,7 @@ export class PowerToysController {
                 this.logger,
                 new VisualitzadorRenderer(visualitzadorModelBuilder),
                 new VisualitzadorPdfExporter(),
+                new VisualitzadorGrupRenderer(new VisualitzadorGrupModelBuilder(visualitzadorModelBuilder)),
             ),
         );
 

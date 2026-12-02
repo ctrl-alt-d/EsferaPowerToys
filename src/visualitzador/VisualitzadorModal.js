@@ -2,10 +2,19 @@
  * Gestiona l'overlay a pantalla completa del visualitzador.
  */
 export class VisualitzadorModal {
-    constructor(logger, renderer, pdfExporter) {
+    static INDEX_GRUP = -1;
+
+    /**
+     * @param {Object} logger
+     * @param {Object} renderer Renderitzador de la vista d'un alumne
+     * @param {Object} pdfExporter
+     * @param {Object|null} grupRenderer Renderitzador de la vista de grup; si no n'hi ha, s'obre directament el primer alumne
+     */
+    constructor(logger, renderer, pdfExporter, grupRenderer = null) {
         this.logger = logger;
         this.renderer = renderer;
         this.pdfExporter = pdfExporter;
+        this.grupRenderer = grupRenderer;
         this.students = [];
         this.currentIndex = 0;
         this.overlay = null;
@@ -29,12 +38,19 @@ export class VisualitzadorModal {
     }
 
     /**
-     * Obre el modal i selecciona automàticament el primer alumne.
+     * Índex mínim seleccionable: la vista de grup si està disponible, si no el primer alumne.
+     */
+    obtéÍndexInicial() {
+        return this.grupRenderer ? VisualitzadorModal.INDEX_GRUP : 0;
+    }
+
+    /**
+     * Obre el modal mostrant la vista de grup o, si no n'hi ha, el primer alumne.
      */
     open(students, contextText = '') {
         this.students = students || [];
         this.contextText = contextText;
-        this.currentIndex = 0;
+        this.currentIndex = this.obtéÍndexInicial();
         this.previouslyFocusedElement = document.activeElement;
         this.injectStyles();
         this.overlay = this.creaOverlay();
@@ -114,6 +130,12 @@ export class VisualitzadorModal {
     populateSelect() {
         const select = this.overlay.querySelector('#ptv-student-select');
         select.textContent = '';
+        if (this.grupRenderer) {
+            const option = document.createElement('option');
+            option.value = String(VisualitzadorModal.INDEX_GRUP);
+            option.textContent = 'Resum del grup';
+            select.appendChild(option);
+        }
         this.students.forEach((student, index) => {
             const option = document.createElement('option');
             option.value = String(index);
@@ -123,7 +145,7 @@ export class VisualitzadorModal {
     }
 
     selectIndex(index) {
-        if (index < 0 || index >= this.students.length) return;
+        if (index < this.obtéÍndexInicial() || index >= this.students.length) return;
         this.currentIndex = index;
         this.renderCurrentStudent();
     }
@@ -142,7 +164,9 @@ export class VisualitzadorModal {
             return;
         }
 
-        view.appendChild(this.renderer.renderStudent(this.students[this.currentIndex]));
+        view.appendChild(this.currentIndex === VisualitzadorModal.INDEX_GRUP
+            ? this.grupRenderer.renderGrup(this.students)
+            : this.renderer.renderStudent(this.students[this.currentIndex]));
         view.scrollTop = 0;
         this.updateControls();
     }
@@ -152,11 +176,18 @@ export class VisualitzadorModal {
         const previous = this.overlay.querySelector('[data-action="previous"]');
         const next = this.overlay.querySelector('[data-action="next"]');
         select.value = String(this.currentIndex);
-        previous.disabled = this.currentIndex <= 0;
+        previous.disabled = this.currentIndex <= this.obtéÍndexInicial();
         next.disabled = this.currentIndex >= this.students.length - 1;
     }
 
     async handleStudentViewClick(event) {
+        const studentButton = event.target.closest('[data-action="open-student"]');
+        if (studentButton) {
+            this.selectIndex(Number(studentButton.dataset.index));
+            this.overlay.querySelector('#ptv-student-select').focus();
+            return;
+        }
+
         const button = event.target.closest('[data-action="download-pdf"]');
         if (!button || button.disabled) return;
 
@@ -208,6 +239,21 @@ export class VisualitzadorModal {
             .ptv-recover-card { border-color:var(--ptv-red); } .ptv-recover-card h3 { font-size:1.2rem; font-weight:700; color:var(--ptv-red); text-transform:uppercase; letter-spacing:.08em; margin:0 0 1px; } .ptv-recover-list { display:flex; flex-direction:column; gap:5px; min-width:0; } .ptv-recover-chip { border:1px solid var(--ptv-red); color:var(--ptv-red); padding:4px 10px; border-radius:5px; font-size:1.36rem; line-height:1.4; overflow-wrap:anywhere; }
             .ptv-pdf-inline-btn { font-family:monospace; font-size:1.56rem; background:var(--ptv-accent); border:none; color:var(--ptv-bg); padding:11px 24px; border-radius:8px; cursor:pointer; font-weight:700; display:block; margin:14px 0 0 auto; } .ptv-pdf-inline-btn:disabled { opacity:.5; cursor:wait; }
             .ptv-pdf-mode { background:#0f0f13; padding:28px 32px 32px; width:900px; } .ptv-pdf-mode .ptv-main-grid { grid-template-columns:1fr; gap:16px; } .ptv-pdf-mode .ptv-table-scroll { overflow:visible; } .ptv-pdf-mode .ptv-subjects-table { width:100%; min-width:0; table-layout:fixed; } .ptv-pdf-mode .ptv-subjects-table th { padding:5px 2px; font-size:1rem; white-space:normal; overflow-wrap:anywhere; } .ptv-pdf-mode .ptv-subjects-table th:first-child, .ptv-pdf-mode .ptv-subjects-table td:first-child { width:145px; } .ptv-pdf-mode .ptv-subjects-table th:nth-last-child(2), .ptv-pdf-mode .ptv-subjects-table td:nth-last-child(2) { width:76px; } .ptv-pdf-mode .ptv-subjects-table th:last-child, .ptv-pdf-mode .ptv-subjects-table td:last-child { width:70px; } .ptv-pdf-mode .ptv-td-name { white-space:normal; min-width:0; max-width:none; padding:6px; } .ptv-pdf-mode .ptv-td-ra { padding:3px 1px; } .ptv-pdf-mode .ptv-ra-pill { width:44px; min-width:44px; height:38px; font-size:1.2rem; } .ptv-pdf-mode .ptv-td-provisional { padding:3px 1px; } .ptv-pdf-mode .ptv-provisional-pill { min-width:46px; min-height:38px; padding:0 4px; font-size:1.3rem; } .ptv-pdf-mode .ptv-td-total { padding:3px; } .ptv-pdf-mode .ptv-total-pill { width:54px; min-width:54px; height:46px; font-size:1.5rem; } .ptv-pdf-mode .ptv-right-col { position:static; display:grid; grid-template-columns:1fr 1fr; gap:14px; } .ptv-pdf-mode .ptv-pdf-inline-btn { visibility:hidden; }
+            .ptv-grup-title { font-size:2.8rem; font-weight:900; line-height:1; margin:0 0 12px; color:var(--ptv-accent); }
+            .ptv-grup-legend { display:flex; align-items:center; flex-wrap:wrap; gap:8px 20px; margin-bottom:12px; color:var(--ptv-muted); font-size:1.3rem; } .ptv-grup-legend-item { display:inline-flex; align-items:center; gap:8px; } .ptv-grup-legend-hint { margin-left:auto; }
+            .ptv-grup-scroll, .ptv-grup-panel-scroll { min-width:0; overflow-x:auto; } .ptv-grup-scroll { background:var(--ptv-surface); border:1px solid var(--ptv-border); border-radius:10px; }
+            .ptv-grup-table, .ptv-grup-stats-table { width:100%; border-collapse:separate; border-spacing:0; } .ptv-grup-table th, .ptv-grup-table td, .ptv-grup-stats-table th, .ptv-grup-stats-table td { padding:5px 6px; text-align:center; vertical-align:middle; border-bottom:1px solid var(--ptv-border); } .ptv-grup-table tbody tr:last-child > *, .ptv-grup-stats-table tbody tr:last-child > * { border-bottom:none; }
+            .ptv-grup-table thead th, .ptv-grup-stats-table thead th { background:var(--ptv-surface2); color:var(--ptv-muted); font-size:1.2rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; vertical-align:bottom; white-space:nowrap; }
+            .ptv-grup-mod-code { display:block; color:var(--ptv-accent); font-size:1.3rem; font-weight:700; letter-spacing:.03em; } .ptv-grup-mod-name { display:block; width:104px; margin:2px auto 0; font-size:1.05rem; font-weight:400; line-height:1.2; text-transform:none; letter-spacing:0; white-space:normal; overflow-wrap:anywhere; }
+            .ptv-grup-table .ptv-grup-th-student, .ptv-grup-table .ptv-grup-td-student { position:sticky; left:0; z-index:1; text-align:left; padding-left:14px; min-width:230px; border-right:1px solid var(--ptv-border); } .ptv-grup-table .ptv-grup-td-student { background:var(--ptv-surface); } .ptv-grup-table tbody tr:hover > * { background:var(--ptv-surface2); }
+            .ptv-grup-student-btn { background:none; border:none; padding:4px 0; color:var(--ptv-text); font-family:monospace; font-size:1.4rem; font-weight:700; text-align:left; cursor:pointer; } .ptv-grup-student-btn:hover { color:var(--ptv-accent); text-decoration:underline; } .ptv-grup-student-btn:focus-visible { outline:3px solid var(--ptv-accent); outline-offset:2px; }
+            .ptv-grup-pill { display:inline-flex; align-items:center; justify-content:center; min-width:48px; height:36px; padding:0 6px; border:1px solid transparent; border-radius:6px; font-size:1.45rem; font-weight:900; } .ptv-grup-pill.pass { background:var(--ptv-green-dim); color:var(--ptv-green); border-color:var(--ptv-green); } .ptv-grup-pill.fail { background:var(--ptv-red-dim); color:var(--ptv-red); border-color:var(--ptv-red); } .ptv-grup-pill.warn { background:var(--ptv-yellow-dim); color:var(--ptv-yellow); border-color:var(--ptv-yellow); } .ptv-grup-pill.na { color:var(--ptv-muted); border:1px dotted var(--ptv-border); } .ptv-grup-pill.none { border:none; }
+            .ptv-grup-pill.prov { background:transparent; border-style:dashed; border-width:2px; font-style:italic; font-weight:400; }
+            .ptv-grup-td-count { white-space:nowrap; font-size:1.5rem; font-weight:900; color:var(--ptv-text); } .ptv-grup-td-count.ok { color:var(--ptv-green); } .ptv-grup-td-count.ko { color:var(--ptv-red); } .ptv-grup-td-count.pdt { color:var(--ptv-yellow); } .ptv-grup-td-count.zero { color:var(--ptv-muted); font-weight:400; }
+            .ptv-grup-dashboard { display:flex; flex-direction:column; gap:14px; margin-top:24px; } .ptv-grup-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; } .ptv-grup-card, .ptv-grup-panel { background:var(--ptv-surface); border:1px solid var(--ptv-border); border-radius:10px; padding:14px; min-width:0; } .ptv-grup-card-label { margin-top:6px; color:var(--ptv-muted); font-size:1.3rem; text-transform:uppercase; letter-spacing:.06em; } .ptv-grup-card-sub { margin-top:4px; color:var(--ptv-muted); font-size:1.15rem; }
+            .ptv-grup-panels { display:grid; grid-template-columns:minmax(0, 1fr) minmax(280px, 360px); gap:14px; align-items:start; } .ptv-grup-panel { display:flex; flex-direction:column; gap:9px; } .ptv-grup-panel-title { margin:0; padding-bottom:4px; border-bottom:1px solid var(--ptv-border); color:var(--ptv-muted); font-size:1.2rem; text-transform:uppercase; letter-spacing:.1em; }
+            .ptv-grup-stats-table .ptv-grup-stats-name { text-align:left; font-size:1.3rem; font-weight:700; color:var(--ptv-text); min-width:200px; } .ptv-grup-td-rate { white-space:nowrap; font-size:1.4rem; font-weight:700; } .ptv-grup-bar { display:inline-block; width:110px; height:10px; margin-right:8px; border-radius:5px; background:var(--ptv-red-dim); border:1px solid var(--ptv-border); overflow:hidden; vertical-align:middle; } .ptv-grup-bar span { display:block; height:100%; background:var(--ptv-green); }
+            @media (max-width:1100px) { .ptv-grup-panels { grid-template-columns:1fr; } .ptv-grup-legend-hint { margin-left:0; } }
             @media (max-width:1500px) { .ptv-main-grid { grid-template-columns:1fr; } .ptv-right-col { position:static; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; } .ptv-pdf-inline-btn { align-self:start; margin:0; } }
             @media (max-width:900px) { .ptv-right-col { grid-template-columns:1fr; } .ptv-td-name { min-width:160px; max-width:220px; } }
             @media (max-width:700px) { .ptv-student-view { padding:12px 14px 20px; } .ptv-top-bar { padding:14px 16px; } .ptv-brand { font-size:1.8rem; } .ptv-select-wrap { justify-content:flex-start; flex-wrap:wrap; min-width:0; width:100%; } #ptv-student-select.ptv-student-select { min-width:0; max-width:none; width:100%; } .ptv-ra-pill { width:44px; min-width:44px; height:40px; font-size:1.2rem; } .ptv-total-pill { width:52px; min-width:52px; height:48px; font-size:1.5rem; } }
