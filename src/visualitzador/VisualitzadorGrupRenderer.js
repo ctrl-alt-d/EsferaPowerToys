@@ -4,6 +4,8 @@ import { VisualitzadorGrupModelBuilder } from './VisualitzadorGrupModelBuilder.j
  * Renderitza la vista de grup del visualitzador: taula alumnes × mòduls i dashboard resum.
  */
 export class VisualitzadorGrupRenderer {
+    static TÍTOL_FELICITACIÓ = 'L’equip docent et felicita pels bons resultats acadèmics durant aquest trimestre.';
+
     constructor(grupModelBuilder = new VisualitzadorGrupModelBuilder()) {
         this.grupModelBuilder = grupModelBuilder;
     }
@@ -27,9 +29,154 @@ export class VisualitzadorGrupRenderer {
         const popover = this.creaPopover();
         container.appendChild(this.creaDashboard(model, popover));
         container.appendChild(this.creaSeccióNotes(model));
+        container.appendChild(this.creaSeccióTextos(model));
         container.appendChild(popover);
 
         return container;
+    }
+
+    /**
+     * Secció amb els textos per copiar: el resum general del grup i els alumnes destacats.
+     */
+    creaSeccióTextos(model) {
+        const section = document.createElement('section');
+        section.className = 'ptv-grup-textos';
+        section.setAttribute('aria-labelledby', 'ptv-grup-textos-title');
+
+        const title = document.createElement('h2');
+        title.className = 'ptv-section-title';
+        title.id = 'ptv-grup-textos-title';
+        title.textContent = 'Textos per copiar';
+
+        const panels = document.createElement('div');
+        panels.className = 'ptv-grup-textos-panels';
+
+        const resum = document.createElement('div');
+        resum.className = 'ptv-grup-panel';
+        resum.append(
+            this.creaTítolPanell('Resum general del grup'),
+            this.creaCaixaCopiable('resum', 'Resum general del grup', this.generaTextResum(model)),
+        );
+
+        const nota = VisualitzadorGrupModelBuilder.NOTA_DESTACAT;
+        const destacats = document.createElement('div');
+        destacats.className = 'ptv-grup-panel';
+        destacats.append(
+            this.creaTítolPanell(`Alumnes amb ${nota} o més a tots els mòduls (${model.destacats.length})`),
+            this.creaCaixaCopiable('felicitació', 'Títol de la felicitació', VisualitzadorGrupRenderer.TÍTOL_FELICITACIÓ, false),
+            this.creaCaixaCopiable('destacats', `Alumnes amb ${nota} o més a tots els mòduls`, this.generaTextDestacats(model.destacats)),
+        );
+
+        panels.append(resum, destacats);
+        section.append(title, panels);
+        return section;
+    }
+
+    creaTítolPanell(text) {
+        const title = document.createElement('h3');
+        title.className = 'ptv-grup-panel-title';
+        title.textContent = text;
+        return title;
+    }
+
+    /**
+     * Crea una caixa de text de només lectura amb un botó per copiar-ne el contingut.
+     * @param {string} clau Identificador de la caixa (data-copy)
+     * @param {string} etiqueta Nom accessible de la caixa
+     * @param {string} text Contingut
+     * @param {boolean} multilínia Si és false, es fa servir un input d'una sola línia
+     */
+    creaCaixaCopiable(clau, etiqueta, text, multilínia = true) {
+        const wrap = document.createElement('div');
+        wrap.className = `ptv-grup-copy${multilínia ? '' : ' línia'}`;
+
+        const field = document.createElement(multilínia ? 'textarea' : 'input');
+        if (multilínia) field.rows = Math.min(14, Math.max(3, text.split('\n').length));
+        else field.type = 'text';
+        field.className = 'ptv-grup-copy-field';
+        field.readOnly = true;
+        field.dataset.copy = clau;
+        field.setAttribute('aria-label', etiqueta);
+        field.value = text;
+        // Les fletxes mouen el cursor dins la caixa i no han de canviar d'alumne.
+        field.addEventListener('keydown', event => {
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') event.stopPropagation();
+        });
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ptv-nav-btn ptv-grup-copy-btn';
+        button.dataset.action = 'copy';
+        button.dataset.target = clau;
+        button.setAttribute('aria-label', `Copia: ${etiqueta}`);
+        button.textContent = '📋 Copia';
+        button.addEventListener('click', async () => {
+            const copiat = await this.copiaText(field);
+            button.textContent = copiat ? '✓ Copiat' : '✗ No s’ha pogut copiar';
+            setTimeout(() => { button.textContent = '📋 Copia'; }, 2000);
+        });
+
+        wrap.append(field, button);
+        return wrap;
+    }
+
+    /**
+     * Copia el contingut d'una caixa al porta-retalls.
+     * @returns {Promise<boolean>} Si s'ha pogut copiar
+     */
+    async copiaText(field) {
+        field.select();
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(field.value);
+                return true;
+            }
+        } catch {
+            // Sense permís per al porta-retalls: es prova amb la selecció feta.
+        }
+        try {
+            return document.execCommand('copy');
+        } catch {
+            return false;
+        }
+    }
+
+    /**
+     * Text pla amb el resum general del grup: indicadors globals, distribució d'alumnes i resultats per mòdul.
+     */
+    generaTextResum(model) {
+        const { totals } = model;
+        const línies = [
+            'Resum general del grup',
+            `Alumnes: ${totals.students}`,
+            `Mòduls: ${totals.modules}`,
+            `Notes posades: ${totals.graded} (${totals.definitive} definitives, ${totals.provisional} provisionals)`,
+            `Aprovades: ${totals.approved} (${this.formataPercentatge(totals.passRate)})`,
+            `Suspeses: ${totals.failed}`,
+            `Pendents: ${totals.pending}`,
+            `Nota mitjana: ${this.formataMitjana(totals.average)}`,
+            '',
+            'Alumnes segons mòduls suspesos',
+            ...totals.distribution.map(tram => `- ${tram.label}: ${tram.count}`),
+            '',
+            'Resultats per mòdul',
+            ...model.moduleStats.map(stats => `- ${stats.code} ${stats.name}: `
+                + `${stats.approved} aprovats, ${stats.failed} suspesos, ${stats.pending} pendents; `
+                + `${this.formataPercentatge(stats.passRate)} aprovats; mitjana ${this.formataMitjana(stats.average)}`),
+        ];
+
+        return línies.join('\n');
+    }
+
+    /**
+     * Llista dels alumnes destacats (ja ordenats per mitjana), un per línia amb el nombre de mòduls i la mitjana.
+     */
+    generaTextDestacats(destacats) {
+        if (destacats.length === 0) return 'Cap alumne compleix el criteri.';
+        return destacats
+            .map(alumne => `${alumne.nom} — ${alumne.modules} ${alumne.modules === 1 ? 'mòdul' : 'mòduls'}, `
+                + `mitjana ${alumne.average.toFixed(2).replace('.', ',')}`)
+            .join('\n');
     }
 
     /**

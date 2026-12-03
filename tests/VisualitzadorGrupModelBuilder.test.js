@@ -158,4 +158,26 @@ describe('VisualitzadorGrupModelBuilder', () => {
         expect(model.rows).toEqual([]);
         expect(model.totals).toMatchObject({ students: 0, modules: 0, graded: 0, passRate: null, average: null });
     });
+
+    test('hauria d’obtenir els alumnes amb 8 o més a tots els mòduls, sense comptar els PQ, per mitjana descendent', () => {
+        const subjects = notes => notes.map((nota, i) => ({ code: `M0${i + 1}`, name: `Mòdul ${i + 1}`, ...nota, ras: [] }));
+        const model = builder.construeixModelGrup([
+            { id: '1', nom: 'Nou', subjects: subjects([{ final: 9 }, { final: 9 }]) },
+            { id: '2', nom: 'Just vuit', subjects: subjects([{ final: 10 }, { final: 8 }]) },
+            { id: '3', nom: 'Millor', subjects: subjects([{ final: 10 }, { final: '', provisional: 9.5 }]) },
+            { id: '4', nom: 'Pendent', subjects: subjects([{ final: 10 }, { final: 'PDT' }]) },
+            { id: '5', nom: 'Sense notes', subjects: subjects([{ final: '' }, { final: '' }]) },
+            { id: '6', nom: 'Amb PQ', subjects: subjects([{ final: 8 }, { final: 'PQ' }]) },
+            { id: '7', nom: 'Suspès', subjects: subjects([{ final: 10 }, { final: 'NA' }]) },
+            { id: '8', nom: 'Set', subjects: subjects([{ final: 10 }, { final: 7 }]) },
+            { id: '9', nom: 'Només PQ', subjects: subjects([{ final: 'PQ' }]) },
+        ]);
+
+        expect(model.destacats).toEqual([
+            { index: 2, nom: 'Millor', modules: 2, average: 9.75 },
+            { index: 0, nom: 'Nou', modules: 2, average: 9 },
+            { index: 1, nom: 'Just vuit', modules: 2, average: 9 },
+            { index: 5, nom: 'Amb PQ', modules: 1, average: 8 },
+        ]);
+    });
 });

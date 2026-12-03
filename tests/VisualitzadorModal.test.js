@@ -244,8 +244,9 @@ describe('VisualitzadorModal', () => {
 
         test('hauria d’excloure del cicle de focus els controls amagats', () => {
             modal.open(students);
-            const studentButtons = document.querySelectorAll('.ptv-grup-student-btn');
-            const last = studentButtons[studentButtons.length - 1];
+            // L'últim control del panell és el darrer botó de copiar dels textos.
+            const copyButtons = document.querySelectorAll('.ptv-grup-copy-btn');
+            const last = copyButtons[copyButtons.length - 1];
 
             // El botó «← Panell» està amagat i «Anterior» desactivat: el primer control és el selector.
             last.focus();

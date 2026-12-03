@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, test, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import { VisualitzadorGrupRenderer } from '../src/visualitzador/VisualitzadorGrupRenderer.js';
 
 describe('VisualitzadorGrupRenderer', () => {
@@ -76,7 +76,7 @@ describe('VisualitzadorGrupRenderer', () => {
         const dashboard = node.querySelector('.ptv-grup-dashboard');
 
         expect(Array.from(node.children).map(child => child.className)).toEqual([
-            'ptv-grup-title', 'ptv-grup-dashboard', 'ptv-grup-notes', 'ptv-grup-popover',
+            'ptv-grup-title', 'ptv-grup-dashboard', 'ptv-grup-notes', 'ptv-grup-textos', 'ptv-grup-popover',
         ]);
         expect(Array.from(node.querySelector('.ptv-grup-notes').children).map(child => child.className)).toEqual([
             'ptv-section-title', 'ptv-grup-toolbar', 'ptv-grup-scroll', 'ptv-grup-legend',
@@ -298,5 +298,89 @@ describe('VisualitzadorGrupRenderer', () => {
         checkbox.checked = false;
         checkbox.dispatchEvent(new window.Event('change'));
         expect(visibles()).toEqual(['David', 'Carla', 'Bernat', 'Anna']);
+    });
+
+    test('hauria d’oferir una caixa de text amb el resum general del grup', () => {
+        const caixa = node.querySelector('textarea[data-copy="resum"]');
+
+        expect(caixa.readOnly).toBe(true);
+        expect(caixa.value.split('\n')).toEqual([
+            'Resum general del grup',
+            'Alumnes: 2',
+            'Mòduls: 2',
+            'Notes posades: 3 (2 definitives, 1 provisionals)',
+            'Aprovades: 2 (67%)',
+            'Suspeses: 1',
+            'Pendents: 0',
+            'Nota mitjana: 6,0',
+            '',
+            'Alumnes segons mòduls suspesos',
+            '- Cap mòdul suspès: 1',
+            '- 1 mòdul suspès: 1',
+            '- 2 mòduls suspesos: 0',
+            '- 3 o més mòduls suspesos: 0',
+            '',
+            'Resultats per mòdul',
+            '- M01 Mòdul 1: 2 aprovats, 0 suspesos, 0 pendents; 100% aprovats; mitjana 7,0',
+            '- M02 Mòdul 2: 0 aprovats, 1 suspesos, 0 pendents; 0% aprovats; mitjana 4,0',
+        ]);
+        expect(node.querySelector('[data-action="copy"][data-target="resum"]')).not.toBeNull();
+    });
+
+    test('hauria de llistar els alumnes amb 8 o més a tots els mòduls per mitjana descendent, amb el títol copiable', () => {
+        const subjects = notes => notes.map((final, i) => ({ code: `M0${i + 1}`, name: `Mòdul ${i + 1}`, final, ras: [] }));
+        node = new VisualitzadorGrupRenderer().renderGrup([
+            { id: '1', nom: 'Anna', subjects: subjects([9, 9]) },
+            { id: '2', nom: 'Bernat', subjects: subjects([10, 7]) },
+            { id: '5', nom: 'Emma', subjects: subjects([8, 'PQ']) },
+            { id: '3', nom: 'Carla', subjects: subjects([10, 9.5]) },
+            { id: '4', nom: 'David', subjects: subjects([10, 'PDT']) },
+        ]);
+        const títol = node.querySelector('input[data-copy="felicitació"]');
+
+        expect(títol.readOnly).toBe(true);
+        expect(títol.value).toBe('L’equip docent et felicita pels bons resultats acadèmics durant aquest trimestre.');
+        expect(node.querySelector('[data-action="copy"][data-target="felicitació"]')).not.toBeNull();
+        expect(node.querySelector('textarea[data-copy="destacats"]').value).toBe('Carla — 2 mòduls, mitjana 9,75\nAnna — 2 mòduls, mitjana 9,00\nEmma — 1 mòdul, mitjana 8,00');
+        expect(node.querySelector('.ptv-grup-textos').textContent).toContain('Alumnes amb 8 o més a tots els mòduls (3)');
+    });
+
+    test('hauria d’indicar-ho quan cap alumne té 8 o més a tots els mòduls', () => {
+        expect(node.querySelector('textarea[data-copy="destacats"]').value).toBe('Cap alumne compleix el criteri.');
+    });
+
+    test('hauria de copiar el contingut de la caixa al porta-retalls en clicar el botó', async () => {
+        const writeText = jest.fn().mockResolvedValue();
+        Object.defineProperty(global, 'navigator', { value: { clipboard: { writeText } }, configurable: true });
+        const botó = node.querySelector('[data-action="copy"][data-target="felicitació"]');
+
+        jest.useFakeTimers();
+
+        try {
+            botó.click();
+            for (let i = 0; i < 5; i++) await Promise.resolve();
+
+            expect(writeText).toHaveBeenCalledWith(VisualitzadorGrupRenderer.TÍTOL_FELICITACIÓ);
+            expect(botó.textContent).toBe('✓ Copiat');
+
+            jest.runAllTimers();
+            expect(botó.textContent).toBe('📋 Copia');
+        } finally {
+            jest.useRealTimers();
+            delete global.navigator;
+        }
+    });
+
+    test('no hauria de deixar que les fletxes dins d’una caixa de text canviïn d’alumne', () => {
+        document.body.appendChild(node);
+        const onKeyDown = jest.fn();
+        document.addEventListener('keydown', onKeyDown);
+        const caixa = node.querySelector('textarea[data-copy="resum"]');
+
+        caixa.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        expect(onKeyDown).not.toHaveBeenCalled();
+
+        caixa.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(onKeyDown).toHaveBeenCalledTimes(1);
     });
 });

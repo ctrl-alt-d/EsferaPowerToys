@@ -9,6 +9,8 @@ export class VisualitzadorGrupModelBuilder {
     static TIPUS_PROVISIONAL = 'provisional';
     static TIPUS_SENSE_NOTA = 'empty';
     static TIPUS_NO_MATRICULAT = 'none';
+    /** Nota mínima que cal tenir a tots els mòduls per ser un alumne destacat. */
+    static NOTA_DESTACAT = 8;
 
     constructor(valueHelper = new VisualitzadorModelBuilder()) {
         this.valueHelper = valueHelper;
@@ -17,7 +19,7 @@ export class VisualitzadorGrupModelBuilder {
     /**
      * Converteix la llista d'alumnes del visualitzador en el model de grup.
      * @param {Array<Object>} students Alumnes tal com els genera VisualitzadorModelBuilder
-     * @returns {{modules: Array<Object>, rows: Array<Object>, moduleStats: Array<Object>, totals: Object}}
+     * @returns {{modules: Array<Object>, rows: Array<Object>, moduleStats: Array<Object>, totals: Object, destacats: Array<Object>}}
      */
     construeixModelGrup(students) {
         const llista = students || [];
@@ -26,7 +28,40 @@ export class VisualitzadorGrupModelBuilder {
         const moduleStats = modules.map((module, columna) =>
             this.calculaResumMòdul(module, columna, rows));
 
-        return { modules, rows, moduleStats, totals: this.calculaTotals(rows, modules) };
+        return {
+            modules,
+            rows,
+            moduleStats,
+            totals: this.calculaTotals(rows, modules),
+            destacats: this.obtéAlumnesDestacats(rows),
+        };
+    }
+
+    /**
+     * Alumnes amb NOTA_DESTACAT o més a tots els mòduls, ordenats per mitjana de més a menys.
+     * Cal tenir alguna nota numèrica i cap mòdul suspès ni pendent. Els PQ, els mòduls sense nota
+     * i els codis no numèrics superats (convalidacions…) no es tenen en compte.
+     * @returns {Array<{index: number, nom: string, modules: number, average: number}>}
+     */
+    obtéAlumnesDestacats(rows) {
+        return rows
+            .map(row => {
+                const cells = row.cells.filter(cell => this.valueHelper.parseVal(cell.value) !== 'PQ');
+                return { row, cells, notes: this.obtéNotesNumèriques(cells) };
+            })
+            .filter(({ cells, notes }) => {
+                const resultats = this.comptaResultats(cells);
+                return notes.length > 0
+                    && resultats.failed + resultats.pending === 0
+                    && notes.every(nota => nota >= VisualitzadorGrupModelBuilder.NOTA_DESTACAT);
+            })
+            .map(({ row, cells, notes }) => ({
+                index: row.index,
+                nom: row.nom,
+                modules: notes.length,
+                average: this.calculaMitjana(cells),
+            }))
+            .sort((a, b) => b.average - a.average || a.index - b.index);
     }
 
     /**
