@@ -55,7 +55,7 @@ export class MateriaUIBuilder {
                 btn.textContent = 'Aplica';
                 btn.className = 'btn btn-primary powertoy-materia-action-button';
                 btn.addEventListener('click', () => {
-                    const inputVal = input.value.trim();
+                    const inputVal = input.value;
                     this.logger.log(`MateriaUIBuilder → clic Aplica per ${m.codi}, valor: ${inputVal}`);
                     this.onApply(m, inputVal);
                 });

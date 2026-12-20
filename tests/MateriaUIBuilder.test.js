@@ -86,6 +86,17 @@ describe('MateriaUIBuilder', () => {
         expect(onApply).toHaveBeenCalledWith(materies[0], '9 8');
     });
 
+    test('el botó Aplica no hauria de trimar els tabs del paste (cel·les buides)', () => {
+        const container = builder.createHTML(materies);
+        const input = container.querySelector('input');
+        const btnAplica = container.querySelector('button.btn-primary');
+
+        input.value = '9,0\t\t\t\t';
+        btnAplica.click();
+
+        expect(onApply).toHaveBeenCalledWith(materies[0], '9,0\t\t\t\t');
+    });
+
     test('el botó Posar pendent hauria de cridar onPosaPendents amb la matèria', () => {
         const container = builder.createHTML(materies);
         const btnPendent = container.querySelector('button.btn-warning');
