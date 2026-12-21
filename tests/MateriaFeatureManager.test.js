@@ -96,6 +96,28 @@ describe('MateriaFeatureManager', () => {
         expect(scrollHelper.enfocaAssignatura).toHaveBeenCalledWith(materia);
     });
 
+    test('onApply manté l\'entrada estricta: si falten valors, alerta i no aplica res', () => {
+        const materia = { codi: 'MAT', nom: 'Matemàtiques', RAs: ['MAT_RA1', 'MAT_RA2'] };
+        applier.tradueixNotes.mockReturnValue(['A10']); // 1 valor per a 2 RAs
+
+        manager.onApply(materia, '10');
+
+        expect(alert).toHaveBeenCalledWith(expect.stringContaining('2'));
+        expect(applier.aplicaNotesARAs).not.toHaveBeenCalled();
+        expect(scrollHelper.enfocaAssignatura).not.toHaveBeenCalled();
+    });
+
+    test('onApply accepta arrays amb cel·les buides (null) quan la longitud coincideix', () => {
+        const materia = { codi: 'MAT', nom: 'Matemàtiques', RAs: ['MAT_RA1', 'MAT_RA2'] };
+        applier.tradueixNotes.mockReturnValue(['A9', null]);
+
+        manager.onApply(materia, '9,0\t\t');
+
+        expect(applier.aplicaNotesARAs).toHaveBeenCalledWith(['MAT_RA1', 'MAT_RA2'], ['A9', null]);
+        expect(alert).not.toHaveBeenCalled();
+        expect(scrollHelper.enfocaAssignatura).toHaveBeenCalledWith(materia);
+    });
+
     test('posa pendents només a les RA buides i actives de la matèria', () => {
         document.body.innerHTML = `
             <table>
